@@ -382,6 +382,147 @@ function ResetPasswordForm() {
 }
 // End ResetPasswordForm
 
+/** Blocking screen shown after login when an admin-issued temporary password must be replaced. */
+export function ForceChangePasswordScreen() {
+  const { user, logout } = useAppStore();
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  /** Submits the temporary and new password, then unlocks the app on success. */
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters');
+      return;
+    }
+    if (password !== confirm) {
+      setError('Passwords do not match');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'change-password', currentPassword: current, newPassword: password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        setError(data.error || 'Failed to change password');
+        return;
+      }
+      useAppStore.setState({ user: data.user ?? (user ? { ...user, mustChangePassword: false } : null) });
+    } catch {
+      setError('Network error');
+    } finally {
+      setLoading(false);
+    }
+  };
+  // End handleSubmit
+
+  /** Signs out without changing the password. */
+  const handleSignOut = async () => {
+    try {
+      await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      });
+    } catch {}
+    logout();
+  };
+  // End handleSignOut
+
+  const inputClass =
+    'w-full pl-10 pr-4 py-3 rounded-xl border border-border bg-muted text-sm text-foreground outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all';
+
+  return (
+    <div className="min-h-screen flex bg-background items-center justify-center p-4 sm:p-8">
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
+        <div className="text-center mb-6">
+          <div className="w-12 h-12 rounded-2xl gradient-primary mx-auto flex items-center justify-center mb-3 shadow-lg shadow-cyan-900/40">
+            <Lock className="w-6 h-6 text-white" />
+          </div>
+          <h1 className="text-2xl font-bold gradient-text-primary">Set a New Password</h1>
+          <p className="text-sm text-muted-foreground mt-2">
+            You signed in with a temporary password. Choose your own password to continue.
+          </p>
+        </div>
+        <div className="glass-card rounded-3xl p-5 sm:p-8 shadow-2xl shadow-black/30">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm text-center">{error}</div>
+            )}
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-muted-foreground">Temporary Password</label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-muted-foreground" />
+                <input
+                  type={showPw ? 'text' : 'password'}
+                  value={current}
+                  onChange={e => setCurrent(e.target.value)}
+                  required
+                  className={inputClass}
+                  placeholder="Password you just signed in with"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-muted-foreground">New Password</label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-muted-foreground" />
+                <input
+                  type={showPw ? 'text' : 'password'}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  required
+                  className={cn(inputClass, 'pr-10')}
+                  placeholder="Min 6 characters"
+                />
+                <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground/80">
+                  {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-muted-foreground">Confirm New Password</label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-muted-foreground" />
+                <input
+                  type={showPw ? 'text' : 'password'}
+                  value={confirm}
+                  onChange={e => setConfirm(e.target.value)}
+                  required
+                  className={inputClass}
+                  placeholder="Confirm password"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 rounded-xl text-white font-semibold text-sm gradient-primary shadow-lg shadow-cyan-900/30 hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {loading ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Save and Continue'}
+            </button>
+            <div className="text-center">
+              <button type="button" onClick={handleSignOut} className="text-sm text-muted-foreground hover:text-foreground font-medium">
+                Sign out
+              </button>
+            </div>
+          </form>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+// End ForceChangePasswordScreen
+
 /** Registration form for new users. First user becomes ADMIN. */
 function RegisterForm() {
   const { login, navigate } = useAppStore();

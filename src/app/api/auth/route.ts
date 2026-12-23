@@ -152,7 +152,10 @@ export async function POST(req: NextRequest) {
 
       const hashed = await hash(newPassword, 10);
       await db.$transaction([
-        db.user.update({ where: { id: record.userId }, data: { password: hashed } }),
+        db.user.update({
+          where: { id: record.userId },
+          data: { password: hashed, mustChangePassword: false },
+        }),
         db.passwordResetToken.update({
           where: { id: record.id },
           data: { usedAt: new Date() },
@@ -199,9 +202,20 @@ export async function POST(req: NextRequest) {
       const valid = await compare(currentPassword, dbUser.password);
       if (!valid) return NextResponse.json({ error: 'Current password is incorrect' }, { status: 401 });
 
+      if (await compare(newPassword, dbUser.password)) {
+        return NextResponse.json(
+          { error: 'New password must be different from the current password' },
+          { status: 400 }
+        );
+      }
+
       const hashed = await hash(newPassword, 10);
-      await db.user.update({ where: { id: auth.user.id }, data: { password: hashed } });
-      return NextResponse.json({ message: 'Password changed successfully' });
+      const updated = await db.user.update({
+        where: { id: auth.user.id },
+        data: { password: hashed, mustChangePassword: false },
+      });
+      const { password: _, ...safeUser } = updated;
+      return NextResponse.json({ message: 'Password changed successfully', user: safeUser });
     }
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });

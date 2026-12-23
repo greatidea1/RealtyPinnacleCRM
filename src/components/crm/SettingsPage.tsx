@@ -307,7 +307,6 @@ function UserManagement({
   const [addMsg, setAddMsg] = useState('');
   const [createdPassword, setCreatedPassword] = useState('');
   const [resetTarget, setResetTarget] = useState<UserType | null>(null);
-  const [resetPasswordInput, setResetPasswordInput] = useState('');
   const [resetResultPassword, setResetResultPassword] = useState('');
   const [resetError, setResetError] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
@@ -366,7 +365,6 @@ function UserManagement({
   /** Opens the dedicated reset password dialog for the selected user. */
   const openResetDialog = (u: UserType) => {
     setResetTarget(u);
-    setResetPasswordInput('');
     setResetResultPassword('');
     setResetError('');
     setCopiedResetPw(false);
@@ -376,31 +374,22 @@ function UserManagement({
   /** Closes the reset password dialog and clears its transient state. */
   const closeResetDialog = () => {
     setResetTarget(null);
-    setResetPasswordInput('');
     setResetResultPassword('');
     setResetError('');
     setCopiedResetPw(false);
   };
   // End closeResetDialog
 
-  /** Generates or sets a new temporary password for the selected user. */
+  /** Generates a new temporary password for the selected user and flags a forced change at next login. */
   const handleResetUserPassword = async () => {
     if (!resetTarget) return;
-    if (resetPasswordInput && resetPasswordInput.length < 6) {
-      setResetError('Temporary password must be at least 6 characters');
-      return;
-    }
     setResetLoading(true);
     setResetError('');
     try {
       const res = await fetch('/api/users', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'reset-password',
-          userId: resetTarget.id,
-          password: resetPasswordInput || undefined,
-        }),
+        body: JSON.stringify({ action: 'reset-password', userId: resetTarget.id }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
@@ -408,7 +397,6 @@ function UserManagement({
         return;
       }
       setResetResultPassword(data.temporaryPassword || '');
-      setResetPasswordInput('');
     } catch {
       setResetError('Failed to reset password');
     } finally {
@@ -515,7 +503,7 @@ function UserManagement({
                 placeholder="Leave blank to auto-generate a strong password" />
             </div>
             <p className="text-xs text-muted-foreground bg-muted p-2.5 rounded-lg border border-border">
-              Share the email and temporary password with the invitee. They should change it after first login (Settings → Change Password) or use Forgot password.
+              Share the email and temporary password with the invitee. They will be asked to set their own password on first login.
             </p>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setShowAdd(false)} className="px-4 py-2.5 rounded-xl text-sm font-medium text-foreground/80 bg-muted border border-border hover:bg-accent transition-colors">Close</button>
@@ -553,7 +541,7 @@ function UserManagement({
               {resetResultPassword ? (
                 <div className="space-y-3">
                   <div className="p-3 rounded-xl text-sm bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                    <p>New temporary password generated (shown once):</p>
+                    <p>Temporary password (shown once). The user must change it at next login:</p>
                     <div className="mt-2 flex items-center gap-2">
                       <p className="flex-1 font-mono text-sm text-foreground bg-muted rounded-lg px-3 py-2 border border-border break-all">
                         {resetResultPassword}
@@ -580,18 +568,10 @@ function UserManagement({
                 </div>
               ) : (
                 <>
-                  <div>
-                    <Label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                      Temporary password (optional)
-                    </Label>
-                    <input
-                      type="text"
-                      value={resetPasswordInput}
-                      onChange={e => setResetPasswordInput(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl bg-muted border border-border text-sm text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-cyan-500/50 transition-colors"
-                      placeholder="Leave blank to auto-generate a strong password"
-                    />
-                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    A temporary password will be generated for this user. Share it with them directly. They will be
+                    asked to set a new password the next time they log in.
+                  </p>
                   <div className="flex justify-end gap-3 pt-2">
                     <button
                       type="button"

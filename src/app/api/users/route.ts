@@ -61,6 +61,7 @@ export async function POST(req: NextRequest) {
         password: hashed,
         role: role === 'ADMIN' ? 'ADMIN' : 'AGENT',
         phone: phone || null,
+        mustChangePassword: true,
       },
     });
 
@@ -89,14 +90,11 @@ export async function PUT(req: NextRequest) {
     if (!targetUserId) return NextResponse.json({ error: 'User id required' }, { status: 400 });
 
     if (body.action === 'reset-password') {
-      const tempPassword =
-        typeof body.password === 'string' && body.password.length >= 6
-          ? body.password
-          : generateTempPassword();
+      const tempPassword = generateTempPassword();
       const hashed = await hash(tempPassword, 10);
       const user = await db.user.update({
         where: { id: targetUserId },
-        data: { password: hashed },
+        data: { password: hashed, mustChangePassword: true },
       });
       await db.passwordResetToken.deleteMany({ where: { userId: targetUserId } });
       return NextResponse.json({

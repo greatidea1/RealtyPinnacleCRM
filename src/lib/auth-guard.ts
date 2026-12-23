@@ -10,6 +10,7 @@ export type SessionUser = {
   avatar: string | null;
   role: string;
   isActive: boolean;
+  mustChangePassword: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -29,6 +30,7 @@ export async function getSessionUser(req: NextRequest): Promise<SessionUser | nu
       avatar: true,
       role: true,
       isActive: true,
+      mustChangePassword: true,
       createdAt: true,
       updatedAt: true,
     },
@@ -94,6 +96,7 @@ export function toSafeUser(user: SessionUser) {
     avatar: user.avatar ?? undefined,
     role: user.role,
     isActive: user.isActive,
+    mustChangePassword: user.mustChangePassword,
     createdAt: user.createdAt,
   };
 }

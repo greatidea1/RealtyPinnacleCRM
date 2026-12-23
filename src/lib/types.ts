@@ -32,6 +32,7 @@ export interface User {
   avatar?: string;
   role: UserRole;
   isActive: boolean;
+  mustChangePassword?: boolean;
   createdAt: string;
 }
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAppStore } from '@/lib/store';
 import { Sidebar } from '@/components/crm/Sidebar';
 import { TopBar } from '@/components/crm/TopBar';
-import { AuthScreen } from '@/components/crm/AuthScreen';
+import { AuthScreen, ForceChangePasswordScreen } from '@/components/crm/AuthScreen';
 import { DashboardPage } from '@/components/crm/DashboardPage';
 import { PropertiesListPage, PropertyForm } from '@/components/crm/PropertiesPage';
 import { PropertyDetail as PropertyDetailPage } from '@/components/crm/PropertyDetail';
@@ -89,6 +89,10 @@ export default function Home() {
     currentPage === 'register'
   ) {
     return <AuthScreen />;
+  }
+
+  if (user?.mustChangePassword) {
+    return <ForceChangePasswordScreen />;
   }
 
   const renderPage = () => {
