@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import {
   User, Mail, Phone, Shield, Calendar, Plus, Pencil, Trash2,
-  Key, Save, CheckCircle2, AlertCircle, Users, Lock,
+  Key, Save, CheckCircle2, AlertCircle, Users, Lock, Copy, Check,
 } from 'lucide-react';
 import type { User as UserType, UserRole } from '@/lib/types';
 import { getInitials, getAvatarColor, isAdminRole } from '@/lib/types';
@@ -306,6 +306,12 @@ function UserManagement({
   const [addForm, setAddForm] = useState({ name: '', email: '', role: 'AGENT' as UserRole, phone: '', password: '' });
   const [addMsg, setAddMsg] = useState('');
   const [createdPassword, setCreatedPassword] = useState('');
+  const [resetTarget, setResetTarget] = useState<UserType | null>(null);
+  const [resetPasswordInput, setResetPasswordInput] = useState('');
+  const [resetResultPassword, setResetResultPassword] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetLoading, setResetLoading] = useState(false);
+  const [copiedResetPw, setCopiedResetPw] = useState(false);
 
   const handleAdd = async () => {
     if (!addForm.name || !addForm.email) { setAddMsg('Name and email are required'); return; }
@@ -357,31 +363,70 @@ function UserManagement({
     } catch {}
   };
 
-  /** Generates a new temporary password for the selected user. */
-  const resetUserPassword = async (u: UserType) => {
+  /** Opens the dedicated reset password dialog for the selected user. */
+  const openResetDialog = (u: UserType) => {
+    setResetTarget(u);
+    setResetPasswordInput('');
+    setResetResultPassword('');
+    setResetError('');
+    setCopiedResetPw(false);
+  };
+  // End openResetDialog
+
+  /** Closes the reset password dialog and clears its transient state. */
+  const closeResetDialog = () => {
+    setResetTarget(null);
+    setResetPasswordInput('');
+    setResetResultPassword('');
+    setResetError('');
+    setCopiedResetPw(false);
+  };
+  // End closeResetDialog
+
+  /** Generates or sets a new temporary password for the selected user. */
+  const handleResetUserPassword = async () => {
+    if (!resetTarget) return;
+    if (resetPasswordInput && resetPasswordInput.length < 6) {
+      setResetError('Temporary password must be at least 6 characters');
+      return;
+    }
+    setResetLoading(true);
+    setResetError('');
     try {
       const res = await fetch('/api/users', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reset-password', userId: u.id }),
+        body: JSON.stringify({
+          action: 'reset-password',
+          userId: resetTarget.id,
+          password: resetPasswordInput || undefined,
+        }),
       });
-      const data = await res.json();
-      if (data.error) {
-        setAddMsg(data.error);
-        setCreatedPassword('');
-        setShowAdd(true);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        setResetError(data.error || 'Failed to reset password');
         return;
       }
-      setCreatedPassword(data.temporaryPassword || '');
-      setAddMsg(`New temporary password for ${u.email} (share once, then close):`);
-      setShowAdd(true);
+      setResetResultPassword(data.temporaryPassword || '');
+      setResetPasswordInput('');
     } catch {
-      setAddMsg('Failed to reset password');
-      setCreatedPassword('');
-      setShowAdd(true);
+      setResetError('Failed to reset password');
+    } finally {
+      setResetLoading(false);
     }
   };
-  // End resetUserPassword
+  // End handleResetUserPassword
+
+  /** Copies the newly generated temporary password to the clipboard. */
+  const copyResetPassword = async () => {
+    if (!resetResultPassword) return;
+    try {
+      await navigator.clipboard.writeText(resetResultPassword);
+      setCopiedResetPw(true);
+      setTimeout(() => setCopiedResetPw(false), 2000);
+    } catch {}
+  };
+  // End copyResetPassword
 
   return (
     <div className="glass-card rounded-2xl p-6">
@@ -482,6 +527,100 @@ function UserManagement({
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!resetTarget} onOpenChange={(open) => { if (!open) closeResetDialog(); }}>
+        <DialogContent className="sm:max-w-md w-full overflow-x-hidden bg-popover border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle className="text-foreground pr-8">Reset Password</DialogTitle>
+          </DialogHeader>
+          {resetTarget && (
+            <div className="space-y-4 mt-2">
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-muted/60 border border-border">
+                <div className={cn('w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0', getAvatarColor(resetTarget.name))}>
+                  {getInitials(resetTarget.name)}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{resetTarget.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">{resetTarget.email}</p>
+                </div>
+              </div>
+
+              {resetError && (
+                <div className="p-3 rounded-xl text-sm bg-rose-500/10 border border-rose-500/20 text-rose-400">
+                  {resetError}
+                </div>
+              )}
+
+              {resetResultPassword ? (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl text-sm bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                    <p>New temporary password generated (shown once):</p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <p className="flex-1 font-mono text-sm text-foreground bg-muted rounded-lg px-3 py-2 border border-border break-all">
+                        {resetResultPassword}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={copyResetPassword}
+                        className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-foreground bg-muted border border-border hover:border-cyan-500/40 transition-colors"
+                      >
+                        {copiedResetPw ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedResetPw ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={closeResetDialog}
+                      className="px-4 py-2.5 rounded-xl text-sm font-medium text-white gradient-primary shadow-lg shadow-cyan-900/30"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <Label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                      Temporary password (optional)
+                    </Label>
+                    <input
+                      type="text"
+                      value={resetPasswordInput}
+                      onChange={e => setResetPasswordInput(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl bg-muted border border-border text-sm text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-cyan-500/50 transition-colors"
+                      placeholder="Leave blank to auto-generate a strong password"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={closeResetDialog}
+                      className="px-4 py-2.5 rounded-xl text-sm font-medium text-foreground/80 bg-muted border border-border hover:bg-accent transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetUserPassword}
+                      disabled={resetLoading}
+                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium text-white gradient-primary shadow-lg shadow-cyan-900/30 disabled:opacity-50"
+                    >
+                      {resetLoading ? (
+                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      ) : (
+                        <Key className="w-4 h-4" />
+                      )}
+                      Reset Password
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* Users Table */}
       {loading ? (
         <div className="space-y-3">
@@ -557,7 +696,7 @@ function UserManagement({
                     {u.id !== user?.id && (
                       <div className="flex items-center justify-end gap-2">
                         <button
-                          onClick={() => resetUserPassword(u)}
+                          onClick={() => openResetDialog(u)}
                           className="text-xs font-medium px-3 py-1.5 rounded-lg text-cyan-400 hover:bg-cyan-500/10 transition-colors"
                         >
                           Reset PW
